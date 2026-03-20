@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>現場金融 マーケット概況</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+    background: #0d0f14;
+    color: #e0e4ef;
+    min-height: 100vh;
+    padding: 24px 16px;
+  }
+  .label { font-size: 10px; letter-spacing: 4px; color: #00d28c; margin-bottom: 6px; }
+  h1 { font-size: 20px; font-weight: 700; color: #fff; letter-spacing: 1px; }
+  .sub { font-size: 11px; color: #555; margin-top: 5px; margin-bottom: 24px; }
+
+  .controls { display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px; }
+  input[type=text] {
+    background: #181c25; border: 1px solid #2a2f3e; border-radius: 8px;
+    color: #e0e4ef; padding: 9px 14px; font-size: 13px; outline: none; width: 100%;
+  }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .btn {
+    background: #181c25; color: #9aa0b8; border: 1px solid #2a2f3e;
+    border-radius: 6px; padding: 6px 12px; font-size: 12px; cursor: pointer;
+    transition: all 0.15s; -webkit-tap-highlight-color: transparent;
+  }
+  .btn.active-green { background: #00d28c; color: #0d0f14; border-color: #00d28c; font-weight: 700; }
+  .btn.active-up    { background: #00d28c; color: #0d0f14; border-color: #00d28c; font-weight: 700; }
+  .btn.active-watch { background: #c8b464; color: #0d0f14; border-color: #c8b464; font-weight: 700; }
+  .btn.active-down  { background: #ff5050; color: #0d0f14; border-color: #ff5050; font-weight: 700; }
+
+  .table-wrap { overflow-x: auto; border-radius: 12px; border: 1px solid #1e2230; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 560px; }
+  thead tr { background: #13161f; border-bottom: 1px solid #1e2230; }
+  th {
+    padding: 11px 14px; text-align: left; color: #6b7280;
+    font-weight: 600; font-size: 11px; letter-spacing: 1px;
+    cursor: pointer; user-select: none; white-space: nowrap;
+  }
+  th:hover { color: #aab; }
+  tbody tr { border-bottom: 1px solid #1a1e2a; transition: background 0.1s; }
+  tbody tr:nth-child(odd)  { background: #0d0f14; }
+  tbody tr:nth-child(even) { background: #10131a; }
+  tbody tr:hover { background: #1a1e2a; }
+  td { padding: 11px 14px; }
+
+  .badge-type {
+    background: #1e2230; color: #9aa0b8;
+    border-radius: 4px; padding: 2px 8px; font-size: 11px;
+  }
+  .val { font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; }
+  .up   { color: #00d28c; font-weight: 700; }
+  .down { color: #ff5050; font-weight: 700; }
+  .flat { color: #c8b464; font-weight: 700; }
+
+  .sig {
+    border-radius: 6px; padding: 3px 10px; font-size: 12px;
+    font-weight: 600; display: inline-flex; align-items: center; gap: 5px;
+  }
+  .sig-dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+  .sig-up   { background: rgba(0,210,140,0.12); color: #00d28c; border: 1px solid rgba(0,210,140,0.2); }
+  .sig-watch{ background: rgba(200,180,100,0.12); color: #c8b464; border: 1px solid rgba(200,180,100,0.2); }
+  .sig-down { background: rgba(255,80,80,0.12);   color: #ff5050; border: 1px solid rgba(255,80,80,0.2); }
+
+  .memo { color: #6b7280; font-size: 12px; }
+  .count { font-size: 11px; color: #333; text-align: right; margin-top: 10px; }
+  .empty { text-align: center; color: #444; padding: 32px; }
+  .sort-icon { margin-left: 3px; font-size: 10px; }
+</style>
+</head>
+<body>
+
+<div class="label">現場金融 / GENBA FINANCE</div>
+<h1>マーケット概況テーブル</h1>
+<div class="sub">並び替え・フィルター対応｜※投資助言ではありません</div>
+
+<div class="controls">
+  <input type="text" id="search" placeholder="🔍 銘柄・メモ検索" oninput="render()">
+  <div class="btn-row" id="type-btns"></div>
+  <div class="btn-row" id="signal-btns"></div>
+</div>
+
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th onclick="setSort('name')">銘柄名 <span class="sort-icon" id="s-name"></span></th>
+        <th onclick="setSort('type')">種別 <span class="sort-icon" id="s-type"></span></th>
+        <th onclick="setSort('value')">現在値 <span class="sort-icon" id="s-value"></span></th>
+        <th onclick="setSort('raw')">前日比 <span class="sort-icon" id="s-raw"></span></th>
+        <th onclick="setSort('signal')">シグナル <span class="sort-icon" id="s-signal"></span></th>
+        <th>メモ</th>
+      </tr>
+    </thead>
+    <tbody id="tbody"></tbody>
+  </table>
+</div>
+<div class="count" id="count"></div>
+
+<script>
+const DATA = [
+  { name:"日経平均",  type:"株式",      value:"38,450",      raw: 1.2,  change:"+1.2%", signal:"上昇", note:"節目38,500に接近" },
+  { name:"TOPIX",    type:"株式",      value:"2,712",       raw: 0.8,  change:"+0.8%", signal:"上昇", note:"出来高増加" },
+  { name:"ドル円",   type:"FX",        value:"153.40",      raw:-0.3,  change:"-0.3%", signal:"様子見", note:"157円台抵抗" },
+  { name:"ユーロ円", type:"FX",        value:"164.20",      raw:-0.1,  change:"-0.1%", signal:"様子見", note:"レンジ内推移" },
+  { name:"BTC/JPY",  type:"仮想通貨",  value:"12,840,000",  raw: 3.1,  change:"+3.1%", signal:"上昇", note:"1300万円台挑戦" },
+  { name:"ETH/JPY",  type:"仮想通貨",  value:"482,000",     raw: 2.4,  change:"+2.4%", signal:"上昇", note:"BTCに追随" },
+  { name:"日経先物", type:"先物",      value:"38,490",      raw: 1.1,  change:"+1.1%", signal:"上昇", note:"現物に連動" },
+  { name:"WTI原油",  type:"コモディティ", value:"$82.40",   raw:-0.5,  change:"-0.5%", signal:"下降", note:"在庫増で売り圧" },
+];
+
+const TYPES   = ["すべて","株式","FX","仮想通貨","先物","コモディティ"];
+const SIGNALS = ["すべて","上昇","様子見","下降"];
+
+let typeFilter = "すべて", sigFilter = "すべて";
+let sortKey = "name", sortDir = "asc";
+
+// ボタン生成
+function makeButtons(items, containerId, activeClass, getCurrent, onClick) {
+  const wrap = document.getElementById(containerId);
+  items.forEach(item => {
+    const b = document.createElement("button");
+    b.className = "btn";
+    b.textContent = item;
+    b.dataset.val = item;
+    b.onclick = () => { onClick(item); render(); };
+    wrap.appendChild(b);
+  });
+}
+
+makeButtons(TYPES, "type-btns", "active-green", ()=>typeFilter, v=>typeFilter=v);
+makeButtons(SIGNALS, "signal-btns", "", ()=>sigFilter, v=>sigFilter=v);
+
+function setSort(key) {
+  if (sortKey === key) sortDir = sortDir === "asc" ? "desc" : "asc";
+  else { sortKey = key; sortDir = "asc"; }
+  render();
+}
+
+const sigClass = { "上昇":"sig-up", "様子見":"sig-watch", "下降":"sig-down" };
+const sigActiveBtn = { "上昇":"active-up", "様子見":"active-watch", "下降":"active-down" };
+
+function render() {
+  const q = document.getElementById("search").value;
+
+  // ボタン active 更新
+  document.querySelectorAll("#type-btns .btn").forEach(b => {
+    b.className = "btn" + (b.dataset.val === typeFilter ? " active-green" : "");
+  });
+  document.querySelectorAll("#signal-btns .btn").forEach(b => {
+    const cls = sigActiveBtn[b.dataset.val] || "active-green";
+    b.className = "btn" + (b.dataset.val === sigFilter ? " " + cls : "");
+  });
+
+  // sort icon
+  ["name","type","value","raw","signal"].forEach(k => {
+    const el = document.getElementById("s-"+k);
+    el.textContent = sortKey===k ? (sortDir==="asc"?"▲":"▼") : "⇅";
+    el.style.opacity = sortKey===k ? "1" : "0.3";
+  });
+
+  let rows = DATA.filter(r => {
+    if (typeFilter !== "すべて" && r.type !== typeFilter) return false;
+    if (sigFilter !== "すべて" && r.signal !== sigFilter) return false;
+    if (q && !r.name.includes(q) && !r.note.includes(q)) return false;
+    return true;
+  });
+
+  rows.sort((a,b) => {
+    let av = a[sortKey], bv = b[sortKey];
+    if (sortKey==="raw") { av=parseFloat(av); bv=parseFloat(bv); }
+    if (av < bv) return sortDir==="asc" ? -1 : 1;
+    if (av > bv) return sortDir==="asc" ?  1 : -1;
+    return 0;
+  });
+
+  const tbody = document.getElementById("tbody");
+  if (rows.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="6" class="empty">該当データなし</td></tr>`;
+    document.getElementById("count").textContent = "0件";
+    return;
+  }
+
+  tbody.innerHTML = rows.map(r => {
+    const chgClass = r.raw > 0 ? "up" : r.raw < 0 ? "down" : "flat";
+    const arrow    = r.raw > 0 ? "▲" : r.raw < 0 ? "▼" : "－";
+    const sc = sigClass[r.signal] || "";
+    return `
+      <tr>
+        <td style="font-weight:700;color:#fff">${r.name}</td>
+        <td><span class="badge-type">${r.type}</span></td>
+        <td class="val">${r.value}</td>
+        <td class="${chgClass}">${arrow} ${r.change}</td>
+        <td><span class="sig ${sc}"><span class="sig-dot" style="background:currentColor"></span>${r.signal}</span></td>
+        <td class="memo">${r.note}</td>
+      </tr>`;
+  }).join("");
+
+  document.getElementById("count").textContent =
+    `${rows.length} 件表示 ／ 全 ${DATA.length} 件`;
+}
+
+render();
+</script>
+</body>
+</html>
